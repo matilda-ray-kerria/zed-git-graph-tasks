@@ -1,0 +1,10 @@
+[
+  {
+    "label": "Refresh Git Graph",
+    "command": "__ZGT_RUN__",
+    "args": ["refresh", "${ZED_GIT_SHA}"],
+    "reveal": "no_focus",
+    "hide": "on_success",
+    "tags": ["git-command"]
+  }
+]

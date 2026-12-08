@@ -89,6 +89,9 @@ MSG_UNRESOLVED="未解決のコンフリクトがあります。解決してス�
 MSG_CONTINUE_DESC="途中で止まっている %s を続行します (エディタは開かず、Git が用意したメッセージを使います)。"
 MSG_ABORT_DESC="途中で止まっている %s を中止し、始める前の状態に戻します (コンフリクトの解決内容は失われます)。"
 
+MSG_REFRESH_DESC="Zed に Git Graph を読み直させるため、一時ブランチ %s を作り、%s 秒後に消します。"
+MSG_BAD_SECONDS="待ち時間は秒数 (2 や 0.5 など) で指定してください: %s"
+
 # ---- install.sh / uninstall.sh / build.sh ----
 MSG_REQUIRE_CMD="'%s' が見つかりません。インストールしてから再実行してください。"
 MSG_UNKNOWN_ARG="不明な引数: %s"

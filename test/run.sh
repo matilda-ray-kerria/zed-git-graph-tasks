@@ -113,7 +113,7 @@ check "変数は \${...} 形式だけを使う (日本語が変数名に含ま�
   test -z "$(grep -n '\$ZED_' "$ROOT"/tasks.d/*.json)"
 # Zed は未定義の ZED_ 変数を含むタスクをメニューに出さない (コミット行には ZED_GIT_REF が無い)
 commit_menu="$("$ROOT/build.sh" | jq '[.[] | select(tostring | contains("${ZED_GIT_REF}") | not)] | length')"
-check "コミット行のメニューに出るのは push 以外の 8 個 (全 $total 個)" test "$commit_menu" = 8 -a "$total" = 9
+check "コミット行のメニューに出るのは push 以外の 9 個 (全 $total 個)" test "$commit_menu" = 9 -a "$total" = 10
 # Zed は args を引用符なしで利用者のシェルに渡すので、args は使わず値は env で渡す
 check "--expand の結果は args を持たず、値は env の ZGT_ARG<n> で渡す" \
   jq -e 'all(.[]; has("args") | not)
@@ -296,6 +296,7 @@ REVERT='Revert ${ZED_GIT_SHA_SHORT}'
 PUSH='Push ${ZED_GIT_REF}…'
 CONTINUE='Continue (merge / rebase / cherry-pick / revert)'
 ABORT='Abort (merge / rebase / cherry-pick / revert)'
+REFRESH='Refresh Git Graph'
 
 echo "== 番号の選択"
 REF=feature SHA="$(git rev-parse feature)"
@@ -607,6 +608,60 @@ while grep -q '途中で止まっています' <<<"$out"; do
 done
 check "Continue: rebase を最後まで続行できる" test ! -d "$(git rev-parse --git-path rebase-merge)"
 check "rebase: 結果に conflict-a が含まれる" git merge-base --is-ancestor conflict-a HEAD
+
+echo "== refresh"
+git reset -q --hard "$base"
+REF="" SHA="$base"
+zero="$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')"
+temp_branches() { git for-each-ref --format='%(refname)' 'refs/heads/zgt-refresh-*'; }
+all_refs() { git for-each-ref --format='%(refname) %(objectname)'; }
+# ref の更新を記録する (確定した更新だけ。行は "<古い値> <新しい値> <ref>")
+hook="$(git rev-parse --git-path hooks)/reference-transaction"
+mkdir -p "$(dirname "$hook")"
+printf '#!/bin/sh\n[ "$1" = committed ] && cat >>"%s"\nexit 0\n' "$WORK/ref-log" >"$hook"
+chmod +x "$hook"
+refs_before="$(all_refs)"
+out="$(run_task "$REFRESH" "" 2>&1)"
+status=$?
+check "refresh: 成功扱いで終わる (成功したらターミナルを閉じる)" test "$status" -eq 0
+check "refresh: 右クリックしたコミットに一時ブランチを作る" \
+  grep -qE "^$zero $base refs/heads/zgt-refresh-[0-9]+\$" "$WORK/ref-log"
+check "refresh: 一時ブランチを消す" grep -qE "^$base $zero refs/heads/zgt-refresh-[0-9]+\$" "$WORK/ref-log"
+check "refresh: 終わった後の ref は元のまま" test "$(all_refs)" = "$refs_before"
+check "refresh: 一時ブランチの reflog も残らない" \
+  test -z "$(ls "$(git rev-parse --git-path logs/refs/heads)" | grep zgt-refresh)"
+check "refresh: 一時ブランチの名前と待ち時間 (既定 2 秒) を表示する" \
+  grep -qE '一時ブランチ zgt-refresh-[0-9]+ を作り、2 秒後に消します' <<<"$out"
+check "refresh: 確認を求めない" test -z "$(grep -E '\[y/N\]|番号を選んで' <<<"$out")"
+check "refresh: ターミナルにフォーカスを移さず、成功したら閉じる (reveal: no_focus / hide: on_success)" \
+  test "$(zgt_jsonc_to_json "$TASKS" | jq --arg l "$REFRESH" \
+    '[.[] | select(.label == $l and .reveal == "no_focus" and .hide == "on_success")] | length')" = 1
+rm -f "$hook"
+"$RUNNER" refresh "$base" 0.1 >/dev/null 2>&1
+check "refresh: 待ち時間を秒数で渡せる (小数も可)" test $? -eq 0 -a -z "$(temp_branches)"
+out="$("$RUNNER" refresh "$base" 2s 2>&1)"
+check "refresh: 秒数でない待ち時間は使い方の誤りにする" \
+  test $? -eq 2 -a -n "$(grep '秒数 (2 や 0.5 など)' <<<"$out")" -a -z "$(temp_branches)"
+out="$("$RUNNER" refresh 0123456789abcdef 2>&1)"
+check "refresh: 無いコミットなら何もしない" \
+  test $? -eq 1 -a -n "$(grep 'コミットが見つかりません' <<<"$out")" -a -z "$(temp_branches)"
+for sig in TERM HUP INT; do
+  # ジョブ制御が無いとバックグラウンドのジョブは SIGINT を無視した状態で始まり、trap できない。
+  # set -m で起動して、ターミナルで Ctrl-C を押したときと同じく SIGINT を受け取れるようにする
+  set -m
+  "$RUNNER" refresh "$base" 30 >/dev/null 2>&1 &
+  pid=$!
+  set +m
+  for _ in $(seq 50); do
+    [ -n "$(temp_branches)" ] && break
+    sleep 0.1
+  done
+  had_branch="$(temp_branches)"
+  kill -"$sig" "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  check "refresh: 待っている間に SIG$sig で止められても一時ブランチを消す" \
+    test -n "$had_branch" -a -z "$(temp_branches)"
+done
 
 echo "== 利用者のシェル (Zed は command と args を引用符なしで \$SHELL -i -c に渡す)"
 git reset -q --hard "$base"

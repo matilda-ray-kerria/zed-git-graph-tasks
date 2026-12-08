@@ -1,7 +1,7 @@
 # Zed Git Graph Tasks
 
 Zed の Git Graph の右クリックメニュー（Custom Commands）に、VS Code の Git Graph 拡張のような
-checkout / ブランチ作成 / merge / rebase / cherry-pick / revert / push の操作を追加するタスク集。
+checkout / ブランチ作成 / merge / rebase / cherry-pick / revert / push の操作と、Git Graph の再読み込みを追加するタスク集。
 Zed のグローバル `tasks.json` に差し込むインストーラ付き。
 
 ## 追加されるメニュー
@@ -20,6 +20,7 @@ Zed のグローバル `tasks.json` に差し込むインストーラ付き。
 | Push `<ref>`… | push 先のリモートを選ぶ（リモートが 1 つなら聞かない）<br>→ ① 通常 ② `--force-with-lease --force-if-includes` ③ `--force`<br>→ upstream を付けるか y/N（既定は付けない） | ラベルだけ |
 | Continue (merge / rebase / cherry-pick / revert) | 途中で止まっている操作を見分けて `--continue`（エディタは開かない。確認なし） | どこでも |
 | Abort (merge / rebase / cherry-pick / revert) | 途中で止まっている操作を見分けて `--abort`（y/N） | どこでも |
+| Refresh Git Graph | 一時ブランチを作って 2 秒後に消し、Zed に Git Graph を読み直させる（確認なし。ターミナルにフォーカスを移さず、成功したら閉じる） | どこでも |
 
 - 番号を選ぶことを実行の確認とみなす。空のまま Enter か `q` でキャンセルする。force-with-lease / force を選んだときだけ、さらに `yes` の入力を求める
 - 実行するとタスクのターミナルに、リポジトリ・現在のブランチ・対象・コマンドを表示する。コンフリクトで止まったときは次にやることを表示する
@@ -29,6 +30,20 @@ Zed のグローバル `tasks.json` に差し込むインストーラ付き。
 - cherry-pick / revert でマージコミットを選んだ場合は、第 1 親を基準にする（`-m 1`）
 - `--squash` / `--no-commit` の後は、Git Panel からコミットするよう案内を出す。読めるよう、Enter を押すまで閉じない
 - Continue は、未解決のコンフリクトが残っていれば実行せずに止まる。マージは Git Panel からコミットしても完了できる
+- Refresh Git Graph は、fetch したのにグラフが古いままのときに使う（[Git Graph の再読み込み](#git-graph-の再読み込み) を参照）
+
+### Git Graph の再読み込み
+
+Zed は Git Graph の内容をキャッシュしていて、ブランチ一覧（`refs/heads` と `refs/remotes`）が変わったときにしか捨てない。そのため、次のような場合は fetch してもグラフが古いまま残る（Zed のソースで確認。グラフのタブを開き直しても直らない）。
+
+- fetch でタグだけが増えた（タグの変化ではキャッシュを捨てない。捨てるのは Zed のメニューからタグを作ったときだけ）
+- Zed を起動した直後に、Zed の Fetch（または auto-fetch）を使った（起動直後はグラフの表示とキャッシュで再読み込みの条件がずれていて、キャッシュだけが残ることがある。コードから推定）
+
+Refresh Git Graph は、右クリックしたコミットに一時ブランチ `zgt-refresh-<番号>` を作り、2 秒待ってから消す。Zed はファイル監視でブランチ一覧の変化に気づいてキャッシュを捨て、グラフを読み直す（消したときにももう一度読み直す）。
+
+- 一時ブランチは `git update-ref` で作り、終了時に必ず消す。待っている間に Ctrl-C を押したりターミナルを閉じたりしても消す。同じ名前の ref が既にあれば作らない
+- 消す前に Zed が気づかないと読み直されない。読み直されないことが多ければ、`tasks.d/95-refresh.json` の `args` に秒数を足して（例: `["refresh", "${ZED_GIT_SHA}", "5"]`）、`./install.sh` を実行し直す
+- Zed のファイル監視そのものが効いていない場合（Linux で inotify の監視数の上限に達したなど）は効かない。その場合は Zed を再起動する
 
 ## 必要なもの
 
@@ -217,6 +232,7 @@ zgt-run [--confirm | --danger] [--message <文>] [--note <文>] [--require <操�
 | `revert <sha> [オプション]` | revert する（y/N） |
 | `push <branch> [remote]` | ローカルブランチを push する。remote を省くとリモートを選ぶ（1 つなら聞かない）。方法と upstream の有無も選ぶ |
 | `continue` / `abort` | 途中で止まっている merge / rebase / cherry-pick / revert を続行 / 中止する |
+| `refresh <sha> [秒数]` | sha に一時ブランチを作り、秒数（既定 2。小数も可）待ってから消して、Zed に Git Graph を読み直させる |
 
 ## 注意
 

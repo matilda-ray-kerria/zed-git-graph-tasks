@@ -90,6 +90,9 @@ MSG_UNRESOLVED="There are unresolved conflicts. Resolve and stage them, then run
 MSG_CONTINUE_DESC="Continues the %s in progress (without opening an editor; uses the message Git prepared)."
 MSG_ABORT_DESC="Aborts the %s in progress and restores the state before it started (conflict resolutions are lost)."
 
+MSG_REFRESH_DESC="Creates a temporary branch %s and deletes it after %s seconds, to make Zed reload the Git Graph."
+MSG_BAD_SECONDS="The wait must be a number of seconds (such as 2 or 0.5): %s"
+
 # ---- install.sh / uninstall.sh / build.sh ----
 MSG_REQUIRE_CMD="'%s' not found. Install it and run again."
 MSG_UNKNOWN_ARG="Unknown argument: %s"
